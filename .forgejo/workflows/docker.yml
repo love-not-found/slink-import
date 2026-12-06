@@ -1,0 +1,66 @@
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  REGISTRY: ${{ vars.REGISTRY || 'git.hellish.dev' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: meta
+        if: github.event_name != 'pull_request'
+        uses: https://github.com/docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Prepare publish options
+        id: publish
+        if: github.event_name != 'pull_request'
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          METADATA: ${{ steps.meta.outputs.json }}
+        run: |
+          : "${REGISTRY_USERNAME:?Set the REGISTRY_USERNAME secret}"
+          : "${REGISTRY_TOKEN:?Set the REGISTRY_TOKEN secret}"
+
+          jq -ern --arg registry "$REGISTRY" \
+            '"DOCKER_AUTH_CONFIG=" + ({auths: {($registry): {auth: ([env.REGISTRY_USERNAME, env.REGISTRY_TOKEN] | join(":") | @base64)}}} | tojson)' \
+            >> "$GITHUB_ENV"
+
+          jq -er '
+            if (.tags | length) == 0 then error("No image tags generated") else
+              ([.tags[] | "--destination=" + .] +
+               [.labels | to_entries[] | "--label=" + .key + "=" + .value])
+              | "args=" + @sh
+            end
+          ' <<< "$METADATA" >> "$GITHUB_OUTPUT"
+
+      # The runner starts this step container; Kaniko does not need its socket.
+      - name: Build image
+        if: github.event_name == 'pull_request'
+        uses: docker://ghcr.io/osscontainertools/kaniko:v1.29.2-debug
+        with:
+          args: --context=dir://. --dockerfile=Dockerfile --no-push
+
+      - name: Build and publish image
+        if: github.event_name != 'pull_request'
+        uses: docker://ghcr.io/osscontainertools/kaniko:v1.29.2-debug
+        with:
+          args: --context=dir://. --dockerfile=Dockerfile ${{ steps.publish.outputs.args }}
