@@ -9,12 +9,19 @@ services:
       # User/group the app runs as; set to the owner of the data directory (`id -u` / `id -g`)
       PUID: ${PUID:-10001}
       PGID: ${PGID:-10001}
-      # Public address of your Slink instance (also sent as the Origin header)
-      SLINK_URL: ${SLINK_URL:?set SLINK_URL, e.g. https://i.hellish.dev}
-      # Optional Slink API key (Profile -> API Keys), shown as the "Default" account.
-      # More accounts can be added in the UI under "Manage accounts".
-      SLINK_API_KEY: ${SLINK_API_KEY:-}
-      # Password for the web UI
+      # Slink instances, numbered from 1 without gaps. Requests are routed by their Host
+      # header: https://i.love404.io/import/ uses SLINK_1, https://images.hellish.dev/import/ SLINK_2.
+      # The URL is the public address (also sent as the Origin header).
+      # SLINK_<n>_API_KEY is optional and shown as that instance's "Default" account;
+      # more accounts can be added in the UI under "Manage accounts".
+      SLINK_1_URL: ${SLINK_1_URL:?set SLINK_1_URL, e.g. https://i.love404.io}
+      SLINK_1_API_KEY: ${SLINK_1_API_KEY:-}
+      SLINK_1_DEFAULT_COLLECTION: ${SLINK_1_DEFAULT_COLLECTION:-}
+      # Remove or leave empty if you only have one instance
+      SLINK_2_URL: ${SLINK_2_URL:-}
+      SLINK_2_API_KEY: ${SLINK_2_API_KEY:-}
+      SLINK_2_DEFAULT_COLLECTION: ${SLINK_2_DEFAULT_COLLECTION:-}
+      # Password for the web UI (shared by all instances)
       UI_PASSWORD: ${UI_PASSWORD:?set UI_PASSWORD}
       # Keeps you logged in across restarts; any long random string (openssl rand -hex 32)
       SESSION_SECRET: ${SESSION_SECRET:-}
@@ -23,6 +30,7 @@ services:
       BASE_PATH: ${BASE_PATH:-/import}
       WORKERS: ${WORKERS:-4}
       DEFAULT_PUBLIC: ${DEFAULT_PUBLIC:-false}
+      # Fallback for instances without SLINK_<n>_DEFAULT_COLLECTION
       DEFAULT_COLLECTION: ${DEFAULT_COLLECTION:-}
       MAX_IMAGE_MB: ${MAX_IMAGE_MB:-50}
     volumes:

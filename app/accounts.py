@@ -6,7 +6,7 @@ import threading
 import uuid
 from pathlib import Path
 
-# The account configured through SLINK_API_KEY; it also owns data from before accounts existed
+# The account configured through SLINK_<n>_API_KEY
 DEFAULT_ACCOUNT = "default"
 MAX_NAME_LENGTH = 100
 
@@ -57,7 +57,7 @@ class AccountStore:
 
     def delete(self, account_id: str) -> bool:
         if account_id == DEFAULT_ACCOUNT:
-            raise ValueError("the Default account comes from SLINK_API_KEY and can't be removed here")
+            raise ValueError("the Default account comes from SLINK_<n>_API_KEY and can't be removed here")
         with self._lock:
             remaining = [a for a in self._items if a["id"] != account_id]
             if len(remaining) == len(self._items):

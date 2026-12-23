@@ -2,6 +2,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 class ConfigError(Exception):
@@ -49,9 +50,17 @@ def _int(name: str, default: int, minimum: int = 1) -> int:
 
 
 @dataclass(frozen=True)
-class Settings:
-    slink_url: str
+class Instance:
+    host: str
+    url: str
     api_key: str
+    default_collection: str
+    data_dir: Path
+
+
+@dataclass(frozen=True)
+class Settings:
+    instances: dict[str, Instance]
     ui_password: str
     session_secret: str
     port: int
@@ -59,15 +68,12 @@ class Settings:
     workers: int
     max_workers: int
     default_public: bool
-    default_collection: str
-    data_dir: Path
     max_image_bytes: int
 
 
 def load_settings() -> Settings:
-    slink_url = _env("SLINK_URL").rstrip("/")
-    if not slink_url.startswith(("http://", "https://")):
-        raise ConfigError("SLINK_URL must be set to your Slink address, e.g. https://i.example.com")
+    data_dir = Path(_env("DATA_DIR", "/data"))
+    instances = load_instances(data_dir)
 
     base_path = "/" + _env("BASE_PATH", "/import").strip("/")
     if base_path == "/":
@@ -77,9 +83,7 @@ def load_settings() -> Settings:
     workers = min(_int("WORKERS", 4), max_workers)
 
     return Settings(
-        slink_url=slink_url,
-        # Optional: accounts can also be added in the UI
-        api_key=_secret("SLINK_API_KEY", required=False),
+        instances=instances,
         ui_password=_secret("UI_PASSWORD"),
         # Without a fixed secret, logins only last until the container restarts
         session_secret=_secret("SESSION_SECRET", required=False) or secrets.token_urlsafe(32),
@@ -88,7 +92,30 @@ def load_settings() -> Settings:
         workers=workers,
         max_workers=max_workers,
         default_public=_bool("DEFAULT_PUBLIC", False),
-        default_collection=_env("DEFAULT_COLLECTION"),
-        data_dir=Path(_env("DATA_DIR", "/data")),
         max_image_bytes=_int("MAX_IMAGE_MB", 50) * 1024 * 1024,
     )
+
+
+def load_instances(data_dir: Path) -> dict[str, Instance]:
+    """Read SLINK_1_URL, SLINK_2_URL, ... until the first missing number."""
+    instances: dict[str, Instance] = {}
+    n = 1
+    while url := _env(f"SLINK_{n}_URL").rstrip("/"):
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ConfigError(f"SLINK_{n}_URL must be a Slink address like https://i.example.com, got {url!r}")
+        host = parsed.hostname.lower()
+        if host in instances:
+            raise ConfigError(f"SLINK_{n}_URL: {host} is already configured")
+        instances[host] = Instance(
+            host=host,
+            url=url,
+            # Optional: accounts can also be added in the UI
+            api_key=_secret(f"SLINK_{n}_API_KEY", required=False),
+            default_collection=_env(f"SLINK_{n}_DEFAULT_COLLECTION") or _env("DEFAULT_COLLECTION"),
+            data_dir=data_dir / host,
+        )
+        n += 1
+    if not instances:
+        raise ConfigError("SLINK_1_URL must be set to your Slink address, e.g. https://i.example.com")
+    return instances

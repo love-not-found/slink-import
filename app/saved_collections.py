@@ -18,7 +18,7 @@ class CollectionStore:
         self._lock = threading.Lock()
         self._items: list[dict] = json.loads(path.read_text()) if path.exists() else []
         for item in self._items:
-            # Saved before accounts existed, so they belong to the SLINK_API_KEY account
+            # Saved before accounts existed, so they belong to the SLINK_<n>_API_KEY account
             item.setdefault("account", DEFAULT_ACCOUNT)
 
     def list(self) -> list[dict]:

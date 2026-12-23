@@ -150,7 +150,7 @@
 
       $("account-list").replaceChildren(...(accounts.length ? accounts.map((a) => {
         const details = el("span", {}, el("b", {}, a.name),
-          el("small", {}, a.builtin ? `${a.keyHint} · from SLINK_API_KEY` : a.keyHint));
+          el("small", {}, a.builtin ? `${a.keyHint} · from SLINK_<n>_API_KEY` : a.keyHint));
         if (a.builtin) return el("li", {}, details);
         const remove = el("button", { type: "button", className: "small", title: `Remove ${a.name}` }, "Remove");
         remove.addEventListener("click", async () => {
