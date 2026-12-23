@@ -104,6 +104,23 @@ Replace `127.0.0.1:8080` with the container's host and `PORT`. If you change `BA
 the `location` to match. If nginx runs on the same machine, you can bind the port to localhost
 only by changing the compose port mapping to `"127.0.0.1:${PORT:-8080}:${PORT:-8080}"`.
 
+## Warming Slink's image cache
+
+Slink generates the cached version of an image the first time it is shown, so the first visit to
+a large collection is slow. [`scripts/warm-cache.py`](scripts/warm-cache.py) requests every
+collection image once (4 at a time, backing off when Slink returns errors). It needs only
+Python's standard library. Run it on the Slink host against the local port, passing the public
+address as `--origin`:
+
+```sh
+SLINK_USER=me SLINK_PASSWORD=... python3 scripts/warm-cache.py \
+  --base http://127.0.0.1:5949 --origin https://i.love404.io \
+  --cache-dir ~/image-share-stack/slink-burner/cache   # optional: skip images already cached
+```
+
+`--collection <id or name>` (repeatable) limits it to some collections. Mount `/app/slink/cache`
+as a volume, or the cache is lost whenever the container is recreated.
+
 ## Local development
 
 ```sh

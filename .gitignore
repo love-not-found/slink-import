@@ -18,3 +18,8 @@ result-*
 __pycache__/
 *.py[cod]
 .venv/
+
+# Local Slink API key
+slink-token
+# Local Slink login
+slink-login
