@@ -29,22 +29,25 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      # The runner starts BuildKit directly; jobs need no host socket.
-      - name: Build image
-        if: github.event_name == 'pull_request'
-        uses: docker://moby/buildkit:v0.35.2-rootless
+      # The runner's shared BuildKit daemon keeps layers between jobs.
+      - uses: https://github.com/docker/setup-buildx-action@v3
         with:
-          entrypoint: /bin/sh
-          args: .forgejo/build-image.sh
+          driver: remote
+          endpoint: unix:///run/buildkit/buildkitd.sock
 
-      - name: Build and publish image
+      - name: Log in to the registry
         if: github.event_name != 'pull_request'
-        uses: docker://moby/buildkit:v0.35.2-rootless
-        env:
-          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-          LABELS: ${{ steps.meta.outputs.labels }}
+        uses: https://github.com/docker/login-action@v3
         with:
-          entrypoint: /bin/sh
-          args: .forgejo/build-image.sh publish
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Build image
+        uses: https://github.com/docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
