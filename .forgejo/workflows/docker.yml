@@ -29,38 +29,22 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      - name: Prepare publish options
-        id: publish
-        if: github.event_name != 'pull_request'
-        env:
-          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          METADATA: ${{ steps.meta.outputs.json }}
-        run: |
-          : "${REGISTRY_USERNAME:?Set the REGISTRY_USERNAME secret}"
-          : "${REGISTRY_TOKEN:?Set the REGISTRY_TOKEN secret}"
-
-          jq -ern --arg registry "$REGISTRY" \
-            '"DOCKER_AUTH_CONFIG=" + ({auths: {($registry): {auth: ([env.REGISTRY_USERNAME, env.REGISTRY_TOKEN] | join(":") | @base64)}}} | tojson)' \
-            >> "$GITHUB_ENV"
-
-          jq -er '
-            if (.tags | length) == 0 then error("No image tags generated") else
-              ([.tags[] | "--destination=" + .] +
-               [.labels | to_entries[] | "--label=" + .key + "=" + .value])
-              | "args=" + @sh
-            end
-          ' <<< "$METADATA" >> "$GITHUB_OUTPUT"
-
-      # The runner starts this step container; Kaniko does not need its socket.
+      # The runner starts BuildKit directly; jobs need no host socket.
       - name: Build image
         if: github.event_name == 'pull_request'
-        uses: docker://ghcr.io/osscontainertools/kaniko:v1.29.2-debug
+        uses: docker://moby/buildkit:v0.35.2-rootless
         with:
-          args: --context=dir://. --dockerfile=Dockerfile --no-push
+          entrypoint: /bin/sh
+          args: .forgejo/build-image.sh
 
       - name: Build and publish image
         if: github.event_name != 'pull_request'
-        uses: docker://ghcr.io/osscontainertools/kaniko:v1.29.2-debug
+        uses: docker://moby/buildkit:v0.35.2-rootless
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          LABELS: ${{ steps.meta.outputs.labels }}
         with:
-          args: --context=dir://. --dockerfile=Dockerfile ${{ steps.publish.outputs.args }}
+          entrypoint: /bin/sh
+          args: .forgejo/build-image.sh publish
